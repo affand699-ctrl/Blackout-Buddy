@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blackout Buddy</title>
+<style>
+:root{--bg:#07080f;--line:#ffffff1a;--text:#f6f2e9;--muted:#9c9fb4;--gold:#ffc857;--cyan:#5ee6d0;--cut:#2a2c3d}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(900px 500px at 50% -80px,#3a2a0e,transparent),var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif;min-height:100vh}
+main{max-width:980px;margin:auto;padding:20px 16px 48px}
+header{text-align:center;padding:24px 0}
+.tag{letter-spacing:.25em;text-transform:uppercase;font-size:.75rem;color:var(--gold)}
+h1{font:600 clamp(2.2rem,8vw,4.2rem)/1.05 Georgia,serif;margin:12px 0}
+h1 em{color:var(--gold)}
+header p,small{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:720px){.grid{grid-template-columns:1fr 1fr}}
+section{background:#ffffff0a;border:1px solid var(--line);border-radius:22px;padding:20px;backdrop-filter:blur(10px)}
+h2{font:600 1.25rem Georgia,serif;margin:0 0 4px}
+svg{width:100%;max-width:360px;display:block;margin:12px auto}
+.seg{cursor:pointer;fill:none;stroke-width:34;transition:stroke .3s,opacity .2s}
+.seg:hover,.seg:focus-visible{opacity:.65;outline:none}
+svg text{fill:var(--muted);font-size:10px;text-anchor:middle;pointer-events:none}
+svg .big{fill:var(--text);font:600 44px Georgia,serif}
+form{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+input,select,button{font:inherit;color:var(--text);background:#10121d;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+input{flex:1 1 100%}
+select{flex:1}
+button{cursor:pointer}
+.gold{background:var(--gold);color:#17110a;font-weight:700;border:0}
+ul{list-style:none;padding:0;margin:12px 0 0}
+li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;margin:6px 0;background:#ffffff0d;border-left:3px solid var(--gold)}
+li.offline{border-color:var(--cyan)}
+li.idle{border-color:transparent;color:var(--muted)}
+li button{background:none;border:0;color:var(--muted)}
+.full{grid-column:1/-1}
+details{border:1px solid var(--gold);border-radius:16px;padding:12px 16px}
+summary{cursor:pointer;color:var(--gold);font-weight:700}
+nav{display:flex;justify-content:center;gap:8px;margin-bottom:16px}
+nav button[aria-pressed=true]{background:var(--gold);color:#17110a;font-weight:700}
+[hidden]{display:none!important}
+#answer{white-space:pre-line}
+</style>
+</head>
+<body>
+<main>
+<details>
+<summary>❓ How to use this website</summary>
+<ol>
+<li><b>Tap the circle</b> on each hour when your light will be off. Tap again to undo.</li>
+<li><b>Type your study task</b>, choose how many hours it needs and whether it needs Wi-Fi.</li>
+<li>Press <b>Add</b>.</li>
+<li><b>Read your timetable</b> under "Your smart day".</li>
+<li>Press <b>✕</b> to remove a task.</li>
+</ol>
+</details>
+<header>
+<div class="tag">Blackout Buddy</div>
+<h1>Power goes.<br><em>Your plan doesn't.</em></h1>
+<p>A study planner that treats power cuts as part of the timetable.</p>
+</header>
+<nav><button type="button" id="tabPlan" aria-pressed="true">📅 Planner</button><button type="button" id="tabTutor" aria-pressed="false">🎓 Tutor</button></nav>
+<section id="tutor" hidden>
+<h2>Tutor</h2>
+<small>Practice version with ready-made rules. It is not real AI yet.</small>
+<form id="ask">
+<input id="q" required maxlength="200" placeholder="e.g. I have a maths test and light goes off at 3 PM" aria-label="Ask the tutor">
+<button class="gold" name="mode" value="plan">Plan it for me</button>
+<button name="mode" value="tips" formnovalidate>Study tips</button>
+<button name="mode" value="help" formnovalidate>How to use</button>
+</form>
+<p id="answer" aria-live="polite"></p>
+</section>
+<div class="grid" id="planner">
+<section>
+<h2>Your power day</h2>
+<small>Tap the ring to mark power cuts, 8 AM to 11 PM.</small>
+<svg viewBox="0 0 320 320" id="dial" aria-label="Power cut hours"></svg>
+<small><span style="color:var(--gold)">●</span> online study &nbsp; <span style="color:var(--cyan)">●</span> offline study &nbsp; <span style="color:#8a8ea8">●</span> power cut (dark ring)</small>
+</section>
+<section>
+<h2>Your missions</h2>
+<small>What needs to get done today?</small>
+<form id="form">
+<input id="name" required maxlength="50" placeholder="e.g. Practise English essay" aria-label="Task name">
+<select id="len" aria-label="Hours needed"><option value="1">1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option></select>
+<select id="need" aria-label="What the task needs"><option value="online">Needs Wi-Fi</option><option value="offline">Works offline</option></select>
+<button class="gold">Add</button>
+</form>
+<ul id="tasks"></ul>
+</section>
+<section class="full" aria-live="polite">
+<h2>Your smart day</h2>
+<small>Updates by itself when you change anything.</small>
+<ul id="plan"></ul>
+</section>
+</div>
+</main>
+<script>
+const HOURS=Array.from({length:15},(_,i)=>i+8);
+const off=new Set([11,15,19]);
+let tasks=[{name:"Watch maths lecture",len:2,need:"online"},{name:"Revise physics notes",len:2,need:"offline"},{name:"Submit assignment",len:1,need:"online"}];
+const $=id=>document.getElementById(id);
+const label=h=>((h%12)||12)+(h<12?" AM":" PM");
+const svg=(tag,attrs,text)=>{const n=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(text!==undefined)n.textContent=text;return n};
+const point=(r,deg)=>{const a=(deg-90)*Math.PI/180;return [160+r*Math.cos(a),160+r*Math.sin(a)]};
+
+const segs={};
+HOURS.forEach((h,i)=>{
+  const [x1,y1]=point(115,i*24+1),[x2,y2]=point(115,i*24+23),[tx,ty]=point(148,i*24+12);
+  const p=svg("path",{d:`M${x1} ${y1}A115 115 0 0 1 ${x2} ${y2}`,class:"seg",tabindex:0,role:"button"});
+  p.onclick=()=>{off.has(h)?off.delete(h):off.add(h);render()};
+  p.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();p.onclick()}};
+  segs[h]=p;
+  $("dial").append(p,svg("text",{x:tx,y:ty+3},label(h)));
+});
+const big=svg("text",{x:160,y:165,class:"big"});
+$("dial").append(big,svg("text",{x:160,y:188},"hours with power"));
+
+function plan(){
+  const slots={},missed=[];
+  // Online tasks go first because they can only use hours with power.
+  [...tasks].sort((a,b)=>(a.need==="offline")-(b.need==="offline")).forEach(t=>{
+    let free=HOURS.filter(h=>!slots[h]);
+    if(t.need==="online")free=free.filter(h=>!off.has(h));
+    else free.sort((a,b)=>off.has(b)-off.has(a)||a-b);
+    const picked=free.slice(0,t.len);
+    picked.forEach(h=>slots[h]=t);
+    if(picked.length<t.len)missed.push(`Not enough time: ${t.name} (${t.len-picked.length}h left)`);
+  });
+  return {slots,missed};
+}
+
+function row(text,cls){const li=document.createElement("li");li.textContent=text;if(cls)li.className=cls;return li}
+
+function render(){
+  const {slots,missed}=plan();
+  HOURS.forEach(h=>{
+    const t=slots[h],cut=off.has(h);
+    // A cut hour stays dark; an offline task in it gets a dim cyan.
+    const colour=cut?(t?"#23675f":"var(--cut)"):t?(t.need==="online"?"var(--gold)":"var(--cyan)"):"#6b6654";
+    segs[h].style.stroke=colour;
+    segs[h].setAttribute("aria-label",`${label(h)}, power ${cut?"off":"on"}`);
+    segs[h].setAttribute("aria-pressed",cut);
+  });
+  big.textContent=HOURS.filter(h=>!off.has(h)).length;
+  $("tasks").replaceChildren(...tasks.map((t,i)=>{
+    const li=row(`${t.name} · ${t.len}h`,t.need);
+    const x=document.createElement("button");
+    x.textContent="✕";x.setAttribute("aria-label","Remove "+t.name);
+    x.onclick=()=>{tasks.splice(i,1);render()};
+    li.append(x);return li;
+  }));
+  const rows=HOURS.filter(h=>slots[h]||off.has(h)||off.has(h+1)).map(h=>{
+    const t=slots[h];
+    let text=`${label(h)} — ${t?t.name:"Break"}`;
+    if(off.has(h))text+=" (power off)";
+    else if(off.has(h+1))text+=" · 🔋 charge now";
+    return row(text,t?t.need:"idle");
+  });
+  $("plan").replaceChildren(...rows,...missed.map(m=>row(m,"idle")));
+}
+
+$("form").onsubmit=e=>{
+  e.preventDefault();
+  const name=$("name").value.trim();
+  if(!name)return;
+  tasks.push({name,len:+$("len").value,need:$("need").value});
+  $("name").value="";render();
+};
+render();
+
+function show(tutor){
+  $("tutor").hidden=!tutor;$("planner").hidden=tutor;
+  $("tabTutor").setAttribute("aria-pressed",tutor);$("tabPlan").setAttribute("aria-pressed",!tutor);
+}
+$("tabPlan").onclick=()=>show(false);
+$("tabTutor").onclick=()=>show(true);
+
+function tutorReply(text,mode){
+  if(mode==="help")return "1. Write what you need to study.\n2. Press Plan it for me.\n3. Open the Planner tab to see your timetable.";
+  if(mode==="tips")return "1. Study for 25 minutes, then rest for 5.\n2. Close the book and write what you remember.\n3. Do the hardest topic first.\n4. Download notes before the power cut.";
+  const q=text.toLowerCase(),done=[];
+  const subject=(q.match(/maths?|physics|chemistry|biology|english|urdu|computer/)||["study"])[0];
+  const add=(name,len,need)=>{tasks.push({name,len,need});done.push(`Added: ${name} (${len}h)`)};
+  if(/test|exam|quiz|revis/.test(q))add(`Revise ${subject}`,2,"offline");
+  if(/lecture|video|class/.test(q))add(`Watch ${subject} lecture`,1,"online");
+  if(/assignment|submit|homework/.test(q))add(`Finish ${subject} assignment`,1,"online");
+  const cut=q.match(/(?:light|power|electricity)\D*?\b(1[0-2]|[1-9])\s*(am|pm)/);
+  if(cut){
+    const h=+cut[1]%12+(cut[2]==="pm"?12:0);
+    if(HOURS.includes(h)){off.add(h);done.push(`Marked power off at ${label(h)}`)}
+  }
+  render();
+  return done.length?done.join("\n")+"\nOpen the Planner tab to see your day.":"I did not understand. Try words like test, lecture or assignment.";
+}
+$("ask").onsubmit=e=>{
+  e.preventDefault();
+  $("answer").textContent=tutorReply($("q").value,e.submitter?e.submitter.value:"plan");
+};
+</script>
+</body>
+</html>
